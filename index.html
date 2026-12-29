@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta name="ctn-ver" content="v_001">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>App chấm trắc nghiệm (bản 2)</title>
+<meta name="claude:search" content="Ứng dụng chấm bài trắc nghiệm bằng ảnh chụp phiếu trả lời ba phần (nhiều lựa chọn, đúng sai, trả lời ngắn), kiểu máy chấm phiếu tô ô. Giáo viên nạp sổ điểm của lớp hoặc sổ điểm chung nhiều lớp, chọn lớp và cột điểm, nạp đáp án, rồi chụp hoặc chọn ảnh phiếu; ứng dụng đọc ô đã tô, nhận học sinh theo số báo danh hoặc nhờ Claude đọc họ tên viết tay, tính điểm và ghi vào đúng file sổ điểm. Có màn hình xem lần lượt từng bài theo thứ tự chấm và kho ảnh bài đã đánh dấu đúng sai.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0f766e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Chấm TN 2">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Bố cục: app một màn hình cho điện thoại; đầu trang mỏng, nội dung cuộn, thanh 3 thẻ ở đáy. Màu mực xanh trên nền giấy xám lạnh. */
+:root{--bg:#f1f4f8;--surface:#fff;--ink:#101c2e;--muted:#56657a;--line:#d5dce6;--accent:#0f766e;--on-accent:#fff;--soft:#dff3ef;
+  --good:#156f43;--good-bg:#e2f4ea;--bad:#b3261e;--bad-bg:#fbe7e5;--warn:#8a5a00;--warn-bg:#fdf1d6;
+  --font:"Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d131e;--surface:#161f2f;--ink:#e9eef6;--muted:#9babc0;--line:#2b384f;--accent:#5eead4;--on-accent:#06201c;--soft:#15332f;
+  --good:#6bd8a2;--good-bg:#11301f;--bad:#ff9189;--bad-bg:#3a1714;--warn:#f1c268;--warn-bg:#33270c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0d131e;--surface:#161f2f;--ink:#e9eef6;--muted:#9babc0;--line:#2b384f;--accent:#5eead4;--on-accent:#06201c;--soft:#15332f;
+  --good:#6bd8a2;--good-bg:#11301f;--bad:#ff9189;--bad-bg:#3a1714;--warn:#f1c268;--warn-bg:#33270c;color-scheme:dark}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--font);display:flex;flex-direction:column;-webkit-text-size-adjust:100%}
+button,input,select{font:inherit;color:inherit}
+h1,h2,h3,p{margin:0}
+h2{font-size:17px;font-weight:700;line-height:1.3;text-wrap:balance}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-weight:600;cursor:pointer;text-align:center}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.danger{color:var(--bad)}
+.btn[disabled]{opacity:.45;cursor:default}
+.btn.big{min-height:56px;font-size:17px;width:100%}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.pill.good{background:var(--good-bg);color:var(--good)}.pill.bad{background:var(--bad-bg);color:var(--bad)}.pill.warn{background:var(--warn-bg);color:var(--warn)}.pill.idle{background:var(--soft);color:var(--muted)}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;align-items:center;gap:10px;height:36px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--surface);flex:none;font-size:14px}
+.top b{font-weight:700}
+.top .ctx{margin-left:auto;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.wrap{max-width:640px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+</style>
+<claude-header class="top"><b>Chấm trắc nghiệm · bản 2</b><span class="ctx" id="ctx">Chưa nạp lớp</span></claude-header>
+
+<main id="main">
+<div class="alert" id="dupNote" hidden style="margin:12px 16px 0">App đang mở ở một cửa sổ hoặc tab khác trên máy này. Hai cửa sổ cùng mở sẽ tranh mã ghép máy và có thể ghi đè dữ liệu của nhau. Hãy đóng cửa sổ này và dùng cửa sổ kia (hoặc đóng cửa sổ kia rồi tải lại trang này).</div>
+
+<style>
+.step{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.step header{display:flex;align-items:baseline;gap:10px}
+.step .no{flex:none;width:24px;height:24px;border-radius:50%;background:var(--soft);color:var(--accent);font-weight:700;font-size:13px;display:grid;place-items:center;align-self:center}
+.step.done .no{background:var(--good-bg);color:var(--good)}
+.step .state{font-weight:600;overflow-wrap:anywhere}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.lops{display:grid;gap:6px;margin:0 0 12px}
+.lops .chips{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.lops .chip{min-width:0;padding:4px 2px}
+.lops .chip[disabled]{opacity:.55;cursor:default}
+.lops .khoi{grid-template-columns:repeat(4,minmax(0,1fr));padding-bottom:8px;border-bottom:1px solid var(--line)}
+.lops .khoi .chip{min-height:48px}
+#clsMon{margin:0 0 14px}
+#clsMonH{margin-bottom:6px}
+.chip{min-height:44px;min-width:64px;padding:4px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.2}
+.chip b{font-weight:700}.chip small{font-size:11px;color:var(--muted)}
+.chip[aria-checked="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.chip[aria-checked="true"] small{color:inherit;opacity:.85}
+.pts{display:grid;grid-template-columns:1fr 84px;gap:8px 12px;align-items:center}
+.pts input,.pts select,.field select,.field input{min-height:40px;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:0 10px;width:100%}
+.pts input{text-align:right}
+.pts .wide{grid-column:1/-1}
+.note{font-size:13px;color:var(--muted)}
+.alert{border-radius:10px;padding:10px 12px;font-size:14px;background:var(--warn-bg);color:var(--warn)}
+.alert.bad{background:var(--bad-bg);color:var(--bad)}
+.qr{align-self:center;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}
+.qr img{display:block;width:220px;height:220px;image-rendering:pixelated}
+</style>
+<section id="tab-setup" class="wrap">
+  <div class="alert bad" id="libErr" hidden>Chưa tải được thư viện đọc Excel. Hãy kiểm tra mạng rồi mở lại trang.</div>
+  <div class="step" id="st1">
+    <header><span class="no">1</span><h2>Sổ điểm của lớp</h2></header>
+    <p class="note" id="st1note">Dùng file sổ điểm chi tiết (.xls) tải từ vnEdu, hoặc các file "Sổ điểm chung toàn trường" (.xlsx, chọn nhiều file một lần được). Họ tên học sinh lấy từ file, điểm sẽ được ghi lại vào chính file đó.</p>
+    <p class="state" id="st1state" hidden></p>
+    <p class="note" id="lopsH" hidden>Chọn khối, rồi chọn lớp cần chấm:</p>
+    <div class="lops" id="lops" hidden></div>
+    <div id="bookFiles" hidden></div>
+    <label class="btn" for="fCls" id="btnCls">Chọn file sổ điểm</label>
+    <input class="vh" type="file" id="fCls" multiple accept=".xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+    <button class="btn danger" type="button" id="btnBooksClear" hidden>Xoá các sổ điểm khỏi app</button>
+  </div>
+  <div class="step" id="st2">
+    <header><span class="no">2</span><h2>Cột điểm cần chấm</h2></header>
+    <p class="note" id="st2note">Nạp sổ điểm xong, các cột điểm của file sẽ hiện ở đây.</p>
+    <div class="chips" id="cols" role="radiogroup" aria-label="Cột điểm"></div>
+    <p class="note" id="sbdNote" hidden></p>
+    <div class="alert" id="colWarn" hidden></div>
+  </div>
+  <div class="step" id="st3">
+    <header><span class="no">3</span><h2>Đáp án</h2></header>
+    <p class="note" id="st3note">Dùng file đáp án Excel BTPRO: dòng đầu là các mã đề, mỗi dòng sau là một câu.</p>
+    <p class="state" id="st3state" hidden></p>
+    <label class="btn" for="fKey" id="btnKey">Chọn file đáp án</label>
+    <input class="vh" type="file" id="fKey" accept=".xlsx,.xls,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+    <p class="note" id="keyListH" hidden>Đáp án đã lưu theo khối và môn. Đổi sang khối nào, app tự dùng đáp án đã lưu của khối đó:</p>
+    <div id="keyList" hidden></div>
+    <div class="alert" id="keyOldS" hidden><p id="keyOldSTxt"></p><button class="btn" type="button" id="btnKeyOkS">Vẫn dùng đáp án này hôm nay</button></div>
+  </div>
+  <div class="step" id="st4">
+    <header><span class="no">4</span><h2>Thang điểm</h2></header>
+    <div class="pts">
+      <label for="pt1">Phần I, mỗi câu đúng</label><input id="pt1" inputmode="decimal" class="num" value="0,25">
+      <label for="pt2mode">Phần II, cách tính</label>
+      <select id="pt2mode" class="wide"><option value="each">Mỗi ý đúng được điểm</option><option value="ladder">Bậc thang mỗi câu: 0,1 · 0,25 · 0,5 · 1</option></select>
+      <label for="pt2" id="pt2lab">Phần II, mỗi ý đúng</label><input id="pt2" inputmode="decimal" class="num" value="0,25">
+      <label for="pt3">Phần III, mỗi câu đúng</label><input id="pt3" inputmode="decimal" class="num" value="0,5">
+    </div>
+    <p class="state num" id="ptMax">Điểm trắc nghiệm tối đa: chưa có đáp án</p>
+    <p class="note">Điểm tự luận nhập ở thẻ Bảng điểm. Điểm ghi vào sổ = trắc nghiệm + tự luận, giữ nguyên, không làm tròn. Sổ điểm chung có cột TN và TL riêng thì ghi riêng từng cột.</p>
+  </div>
+  <div class="step" id="aiCard" hidden>
+    <header><h2>Tự nhận tên học sinh</h2></header>
+    <p class="note">App cắt riêng dòng "Họ và tên" trên phiếu, nhờ AI Gemini của Google đọc chữ viết tay, rồi tự dò tên trong danh sách lớp ngay trên máy. Chỉ ảnh dòng họ tên được gửi đi; danh sách lớp, điểm và đáp án không gửi. Cần có mạng và khoá API Gemini của thầy cô. Với khoá miễn phí, Google có thể dùng ảnh gửi lên để cải thiện sản phẩm của họ.</p>
+    <p class="state" id="aiState"></p>
+    <div class="field"><label for="aiKey">Khoá API</label><input id="aiKey" type="password" autocomplete="off" spellcheck="false" placeholder="Dán khoá lấy ở aistudio.google.com/apikey"></div>
+    <div class="two"><button class="btn primary" id="btnAiSave">Lưu và thử khoá</button><button class="btn danger" id="btnAiOff">Tắt, xoá khoá</button></div>
+    <p class="note">Khoá chỉ lưu trên máy này. Số báo danh vẫn được dùng để đối chiếu: nếu tên và số báo danh chỉ hai em khác nhau, app dừng lại cho thầy cô chọn.</p>
+  </div>
+  <div class="step" id="claudeCard" hidden>
+    <header><h2>Đọc tên bằng Claude</h2></header>
+    <p class="note">Dành cho phiếu không tô số báo danh, tô sai, hoặc học sinh chưa có số báo danh trong sổ điểm. App cắt riêng dòng "Họ và tên" trên phiếu, nhờ Claude đọc chữ viết tay, rồi tự dò tên trong danh sách lớp để ghi điểm vào đúng dòng. Chỉ ảnh dòng họ tên được gửi cho Claude; danh sách lớp và điểm không gửi. Phiếu đã nhận ra bằng số báo danh thì không hỏi Claude. Mỗi lần đọc tên tính vào hạn mức tài khoản Claude của thầy cô.</p>
+    <p class="state" id="claudeState"></p>
+    <button class="btn primary" id="btnClaudeOn">Bật đọc tên bằng Claude</button>
+    <button class="btn danger" id="btnClaudeOff" hidden>Tắt đọc tên bằng Claude</button>
+  </div>
+  <div class="step" id="pairCard" hidden>
+    <header><h2>Ghép hai máy</h2></header>
+    <p class="note" id="pairNote">Nạp dữ liệu ở máy tính, chụp phiếu bằng điện thoại. Bài chấm trên điện thoại tự gửi về máy tính. Cả hai máy cần có mạng.</p>
+    <div class="acts" id="pairIdle">
+      <p class="alert" id="pairNeed" hidden></p>
+      <button class="btn" id="btnPairHost">Máy này nạp dữ liệu: hiện mã ghép</button>
+      <button class="btn" id="btnPairJoin">Máy này chỉ chụp phiếu: nhập mã ghép</button>
+      <div class="field" id="pairJoinBox" hidden><label for="pairCodeIn">Mã ghép</label><input id="pairCodeIn" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="10 ký tự hiện trên máy tính"></div>
+      <button class="btn primary" id="btnPairGo" hidden>Ghép</button>
+    </div>
+    <div class="acts" id="pairHost" hidden>
+      <div class="qr"><img id="pairQr" alt="Mã QR để ghép điện thoại" width="220" height="220"></div>
+      <p class="state num" id="pairCode"></p>
+      <p class="note">Trên điện thoại: mở Camera và quét mã này. Hoặc mở app, bấm "Máy này chỉ chụp phiếu" rồi nhập mã ghép. Giữ trang này mở trên máy tính trong lúc chấm.</p>
+      <p class="state" id="pairStatus"></p>
+      <button class="btn danger" id="btnPairStop">Dừng ghép</button>
+    </div>
+    <div class="acts" id="pairRemote" hidden>
+      <p class="state" id="linkInfo"></p>
+      <p><span class="pill idle" id="linkPill"></span></p>
+      <p class="alert" id="linkWhy" hidden></p>
+      <p class="note">Sổ điểm và đáp án lấy từ máy tính. Mất mạng vẫn chấm được, bài sẽ tự gửi khi nối lại.</p>
+      <button class="btn danger" id="btnLinkStop">Ngắt ghép</button>
+    </div>
+  </div>
+  <p class="note" id="sbdNote">Sổ điểm chung có cột số báo danh: app tìm học sinh theo đúng số báo danh tô trên phiếu. Sổ vnEdu không có số báo danh: học sinh tô số thứ tự của mình (thứ tự 7 thì tô 07), hoặc bật đọc tên. Tô sai hoặc quên tô, thầy cô vẫn chọn được tên khi chấm.</p>
+  <p class="note" id="verNote" style="text-align:center;opacity:.7"></p>
+  <button class="btn primary big" id="btnStart" disabled>Bắt đầu chấm</button>
+</section>
+
+<style>
+.prog{display:flex;align-items:center;gap:12px}
+.prog .bar{flex:1;height:8px;border-radius:99px;background:var(--soft);overflow:hidden}
+.prog .bar i{display:block;height:100%;width:0;background:var(--accent);border-radius:99px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.recent{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;background:var(--surface);overflow:hidden}
+.recent button{display:flex;align-items:center;gap:10px;padding:10px 14px;border:0;border-top:1px solid var(--line);background:none;text-align:left;cursor:pointer;min-height:44px}
+.recent button:first-child{border-top:0}
+.recent .nm{flex:1;overflow-wrap:anywhere}
+.recent .thumb{width:40px;height:auto;flex:none;border-radius:4px;border:1px solid var(--line);background:#fff}
+.recent .sc{font-weight:700}
+.tlbox{display:flex;flex-direction:column;gap:8px}
+.tllist{display:flex;flex-direction:column;gap:8px}
+.tlrow{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.tlrow.ask{border-color:var(--warn);background:var(--warn-bg)}
+.tlrow.bad{border-color:var(--bad);background:var(--bad-bg)}
+.tlhead{display:flex;align-items:baseline;gap:8px}
+.tlhead .nm{flex:1;overflow-wrap:anywhere}
+.tlhead .sc{font-weight:700}
+.tlrow select{width:100%;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:0 10px}
+.tlrow small{font-size:12px;color:var(--muted)}
+.check{display:flex;align-items:flex-start;gap:10px;font-size:14px;line-height:1.4;cursor:pointer}
+.check input{width:22px;height:22px;flex:none;margin:0;accent-color:var(--accent)}
+.pend button{align-items:center}
+.pend .strip{width:120px;height:auto;flex:none;border-radius:6px;border:1px solid var(--line);background:#fff}
+.pend .nm b{display:block;font-weight:600}
+.pend .nm small{display:block;font-size:12px;color:var(--warn)}
+.failrow{display:flex;align-items:center;gap:10px;padding:10px 14px;border-top:1px solid var(--line);font-size:13px;color:var(--bad)}
+.failrow:first-child{border-top:0}
+.failrow img{width:56px;height:56px;object-fit:cover;border-radius:6px;flex:none}
+.failrow .btn{min-height:36px;padding:4px 12px;flex:none}
+#live{position:fixed;inset:0;z-index:30;background:#000;color:#fff;display:flex;flex-direction:column}
+.livetop{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(8px + env(safe-area-inset-top)) 14px 8px;font-size:16px}
+.livestage{position:relative;flex:1 1 auto;min-height:0;border:6px solid #374151}
+#live.seen .livestage{border-color:#f59e0b}
+#live.done .livestage{border-color:#22c55e}
+.livestage video,.livestage canvas{position:absolute;inset:0;width:100%;height:100%}
+.livestage video{object-fit:contain}
+#liveStill{object-fit:contain;background:#000}
+#liveFlash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .3s}
+#liveBig{position:absolute;left:50%;top:auto;bottom:14px;transform:translateX(-50%);background:rgba(21,128,61,.95);color:#fff;border-radius:18px;padding:18px 24px;font-size:28px;font-weight:700;line-height:1.25;text-align:center;pointer-events:none;width:max-content;max-width:88%}
+.livebot{flex:none;display:flex;flex-direction:column;gap:8px;padding:10px 14px calc(12px + env(safe-area-inset-bottom))}
+#liveMsg{font-size:18px;font-weight:700;text-align:center;border-radius:12px;padding:10px 12px;background:#374151}
+#live.seen #liveMsg{background:#b45309}
+#live.done #liveMsg{background:#15803d;font-size:20px}
+.livecard{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:#fff;color:#0f172a;border:0;border-radius:14px;padding:8px 14px;min-height:76px;font:inherit;cursor:pointer}
+.lcscore{flex:none;min-width:104px;text-align:center;font-size:50px;font-weight:800;line-height:1;color:#d90429}
+.livecard.wait .lcscore{opacity:.55}
+.livecard.look .lcscore{font-size:21px;line-height:1.15;color:#b45309;max-width:104px}
+.lcinfo{display:flex;flex-direction:column;gap:3px;min-width:0}
+#lcName{font-size:19px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+#lcSub{font-size:14px;line-height:1.3;color:#475569}
+.livecard.look #lcSub,.livecard.warn #lcSub{color:#b45309;font-weight:600}
+.livelast{font-size:14px;min-height:20px;color:#fcd34d;text-align:center}
+.livelast.ok{color:#86efac}
+.liverow{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:60px}
+#liveThumbs{display:flex;gap:8px}
+#liveThumbs button{position:relative;display:block;padding:0;border:0;background:none;cursor:pointer}
+#liveThumbs canvas{width:46px;height:65px;border-radius:6px;border:2px solid #fff;display:block;background:#fff}
+#liveThumbs i{position:absolute;right:-6px;top:-6px;min-width:18px;text-align:center;background:#15803d;color:#fff;font:700 11px/1 system-ui,sans-serif;border-radius:99px;padding:3px 4px}
+#live .btn{background:#fff;color:#0f172a;border-color:#fff;min-width:96px}
+.busy{display:flex;align-items:center;gap:10px;padding:14px;border-radius:14px;background:var(--soft)}
+.spin{width:18px;height:18px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--accent);animation:sp 0.8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+</style>
+<section id="tab-scan" class="wrap" hidden>
+  <div class="alert" id="scanNeed" hidden>Hãy hoàn tất 3 bước đầu ở thẻ Thiết lập trước khi chấm.</div>
+  <div class="alert" id="keyOld" hidden><p id="keyOldTxt"></p><label class="btn primary" for="fKey3">Nạp đáp án khác</label><input class="vh" type="file" id="fKey3" accept=".xlsx,.xls,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"><button class="btn" type="button" id="btnKeyOk">Vẫn dùng đáp án này hôm nay</button></div>
+  <p class="note" id="keyInfo" hidden></p>
+  <div class="prog"><b class="num" id="progTxt">0/0</b><div class="bar"><i id="progBar"></i></div><span class="muted">đã chấm</span></div>
+  <p class="note" id="sendNote" hidden></p>
+  <button class="btn primary big" id="btnLive" hidden>Quét liên tục bằng camera</button>
+  <button class="btn big" id="btnCam">Chụp từng phiếu</button>
+  <div class="two"><button class="btn" id="btnPick">Chọn ảnh có sẵn</button><button class="btn" id="btnTips">Cách chụp cho rõ</button></div>
+  <input class="vh" type="file" id="fCam" accept="image/*" capture="environment">
+  <input class="vh" type="file" id="fPick" accept="image/*" multiple>
+  <div class="alert" id="tips" hidden>Đặt phiếu phẳng trên mặt bàn, đủ sáng, không để bóng tay đè lên. Chụp thẳng từ trên xuống, lấy trọn tờ giấy, thấy rõ đủ các ô vuông đen ở bốn góc. Phiếu nằm dọc hay ngang đều được.</div>
+  <label class="check"><input type="checkbox" id="chkCont" checked><span>Chấm liên tục: phiếu rõ ràng tự lưu, phiếu cần xem lại xếp vào danh sách bên dưới</span></label>
+  <div class="busy" id="busy" hidden><span class="spin"></span><span id="busyTxt">Đang đọc phiếu…</span></div>
+  <div class="alert bad" id="scanErr" hidden></div>
+  <div class="alert" id="needKey" hidden><p id="needKeyTxt"></p><button class="btn" type="button" id="btnKeyOk2" hidden style="margin-top:8px">Vẫn dùng đáp án này hôm nay</button><label class="btn" for="fKey2" style="margin-top:8px">Nạp file đáp án từ máy này</label><input class="vh" type="file" id="fKey2" accept=".xlsx,.xls,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></div>
+  <div class="alert" id="otherCls" hidden><p id="otherClsTxt"></p><button class="btn" type="button" id="btnOtherCls" style="margin-top:8px"></button></div>
+  <h2 id="pendH" hidden>Cần xem lại</h2>
+  <button class="btn danger" type="button" id="btnPendClear" hidden>Xoá tất cả phiếu chờ xem lại</button>
+  <div class="recent pend" id="pend" hidden></div>
+  <h2 id="recentH" hidden>Vừa chấm</h2>
+  <div class="recent" id="recent" hidden></div>
+  <button class="btn primary" id="btnNextCls2" hidden>Chuyển lớp, khối hoặc môn để chấm tiếp</button>
+  <button class="btn danger" type="button" id="btnReset2" hidden>Xoá tất cả bài đã chấm của lớp này</button>
+</section>
+
+<style>
+.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.sum div{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.sum b{display:block;font-size:22px;font-weight:700;line-height:1.2}
+.sum span{font-size:12px;color:var(--muted)}
+.tblwrap{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 5px;border-top:1px solid var(--line);text-align:right;vertical-align:middle}
+th:first-child,td:first-child{padding-left:10px}th:last-child,td:last-child{padding-right:12px}
+thead th{border-top:0;font-size:12px;color:var(--muted);font-weight:600;white-space:nowrap}
+td.l,th.l{text-align:left}
+td.nm button{border:0;background:none;padding:0;text-align:left;cursor:pointer;color:var(--accent);font-weight:500;overflow-wrap:anywhere}
+td input{width:46px;min-height:36px;text-align:right;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:0 6px}
+td.tot{font-weight:700}
+.acts{display:flex;flex-direction:column;gap:8px}
+#archBox{margin-top:14px}
+#archList,#keyList{display:flex;flex-direction:column;gap:8px}
+.archrow{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center}
+.archrow .nm{display:flex;flex-direction:column;min-width:0}
+.archrow .nm small{color:var(--muted)}
+.archrow .btn{padding:0 12px}
+</style>
+<section id="tab-table" class="wrap" hidden>
+  <div class="sum">
+    <div><b class="num" id="sDone">0/0</b><span>đã chấm</span></div>
+    <div><b class="num" id="sAvg">–</b><span>điểm trung bình</span></div>
+    <div><b class="num" id="sCol">–</b><span>cột điểm</span></div>
+  </div>
+  <div class="tblwrap"><table>
+    <thead><tr><th>TT</th><th class="l">Họ và tên</th><th>Mã</th><th>TN</th><th>TL</th><th>Điểm</th></tr></thead>
+    <tbody id="tbody"><tr><td colspan="6" class="l muted">Chưa nạp sổ điểm.</td></tr></tbody>
+  </table></div>
+  <div class="tlbox" id="tlBox" hidden>
+    <div class="two"><button class="btn" id="btnTl">Nạp điểm tự luận</button><button class="btn" id="btnTlClear" hidden>Bỏ điểm tự luận</button></div>
+    <input class="vh" type="file" id="fTl" accept=".json,application/json">
+    <p class="note" id="tlNote"></p>
+  </div>
+  <div class="acts">
+    <button class="btn primary big" id="btnSave" disabled>Lưu điểm vào file sổ điểm</button>
+    <p class="note" id="saveNote"></p>
+    <p class="alert" id="dirtyNote" hidden></p>
+    <div class="two"><button class="btn" id="btnDetail" disabled>Xuất bảng chi tiết</button><button class="btn" id="btnCopy" disabled>Sao chép cột điểm</button></div>
+    <div class="two"><button class="btn primary" id="btnNextCls" hidden>Chuyển lớp, khối hoặc môn</button><button class="btn" id="btnHome" hidden>Về đầu: đổi khối, môn, đáp án</button></div>
+    <button class="btn" id="btnSeq" disabled>Xem lần lượt theo thứ tự chấm để ghi điểm vào phiếu</button>
+    <button class="btn" id="btnPics" disabled>Tải ảnh các bài đã chấm (có đánh dấu)</button>
+    <button class="btn danger" id="btnReset" disabled>Xoá tất cả bài đã chấm của lớp này</button>
+  </div>
+  <div class="step" id="archBox" hidden>
+    <header><h2>Ảnh đã lưu trong app</h2></header>
+    <p class="note" id="archNote"></p>
+    <div id="archList"></div>
+  </div>
+</section>
+
+</main>
+
+<style>
+.tabs{flex:none;display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);background:var(--surface)}
+.tabs button{min-height:52px;border:0;background:none;font-weight:600;color:var(--muted);cursor:pointer;border-top:3px solid transparent}
+.tabs button[aria-selected="true"]{color:var(--accent);border-top-color:var(--accent)}
+</style>
+<nav class="tabs" role="tablist" aria-label="Các thẻ">
+  <button role="tab" id="t-setup" aria-selected="true" aria-controls="tab-setup">Thiết lập</button>
+  <button role="tab" id="t-scan" aria-selected="false" aria-controls="tab-scan">Chấm bài</button>
+  <button role="tab" id="t-table" aria-selected="false" aria-controls="tab-table">Bảng điểm</button>
+</nav>
+
+<style>
+.panel{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;z-index:20}
+.panel[hidden]{display:none}
+.panel .head{flex:none;display:flex;align-items:center;gap:8px;padding:8px 16px;border-bottom:1px solid var(--line);background:var(--surface)}
+.panel .head h2{flex:1}
+.panel .body{flex:1;overflow-y:auto}
+.panel .foot{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 16px;border-top:1px solid var(--line);background:var(--surface)}
+.panel .foot .full{grid-column:1/-1}
+.picks{display:flex;flex-direction:column;gap:6px;max-height:46vh;overflow-y:auto}
+.picks button{min-height:44px;text-align:left;padding:8px 12px;border:1px solid var(--bad);border-radius:10px;background:var(--bad-bg);color:var(--bad);font-weight:600;cursor:pointer}
+#rvStu.need{color:var(--bad);font-weight:600;border-color:var(--bad)}
+#needKey .btn,#otherCls .btn,#keyOld .btn,#keyOldS .btn{width:100%}
+#keyOld .btn,#keyOldS .btn{margin-top:8px}
+#bookFiles{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.btn.mini{min-height:40px;padding:0 10px;font-size:13px;display:inline-flex}
+.seqwrap{text-align:center}
+.seqname{font-size:26px;font-weight:700;line-height:1.2;margin:4px 0}
+.seqscore{font-size:88px;font-weight:800;line-height:1;margin:10px 0 6px;color:var(--accent)}
+.seqcv{width:100%;height:auto;border:1px solid var(--line);border-radius:10px;margin-top:12px;cursor:zoom-in}
+.seqwrap .check{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:12px;min-height:44px}
+.namecrop{width:100%;border:1px solid var(--line);border-radius:10px;background:#fff;display:block}
+.field{display:grid;grid-template-columns:92px 1fr;gap:8px;align-items:center}
+.score{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.score b{font-size:34px;font-weight:700;line-height:1}
+.flags{display:flex;flex-direction:column;gap:6px}
+.shot{width:100%;border:1px solid var(--line);border-radius:10px;display:block;background:#fff;cursor:zoom-in}
+details{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:0 12px}
+summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}
+.ans{display:grid;grid-template-columns:44px 1fr 24px;gap:6px 8px;align-items:center;padding-bottom:12px}
+.ans .q{font-weight:600;font-variant-numeric:tabular-nums}
+.seg{display:flex;gap:6px}
+.seg button{flex:1;min-height:36px;border:1px solid var(--line);border-radius:8px;background:var(--surface);cursor:pointer;font-weight:600}
+.seg button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.seg button.key{box-shadow:inset 0 -3px 0 var(--good)}
+.ans input{min-height:36px;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:0 10px;width:100%}
+.mk{font-weight:700;text-align:center}.mk.ok{color:var(--good)}.mk.no{color:var(--bad)}
+.zoom{position:fixed;inset:0;background:#000;z-index:40;overflow:auto;-webkit-overflow-scrolling:touch}
+.zoom[hidden]{display:none}
+.zoom canvas{display:block;width:220%;max-width:none}
+.zoom button{position:fixed;top:10px;right:10px}
+.dlg{position:fixed;inset:0;background:rgba(8,14,24,.55);z-index:60;display:grid;place-items:center;padding:24px}
+.dlg[hidden]{display:none}
+.dlg>div{background:var(--surface);border-radius:14px;padding:18px;max-width:380px;width:100%;display:flex;flex-direction:column;gap:14px}
+.toast{position:fixed;left:50%;bottom:72px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:500;z-index:80;max-width:88%;text-align:center}
+.toast[hidden]{display:none}
+</style>
+<div class="panel" id="tlPanel" hidden role="dialog" aria-modal="true" aria-labelledby="tlTitle">
+  <div class="head"><h2 id="tlTitle">Ghép điểm tự luận</h2><button class="btn" id="tlClose">Đóng</button></div>
+  <div class="body"><div class="wrap">
+    <div class="field"><label for="tlExam">Đề</label><select id="tlExam"></select></div>
+    <div class="field"><label for="tlCls">Lớp</label><select id="tlCls"></select></div>
+    <p class="note" id="tlInfo"></p>
+    <div class="alert bad" id="tlWarn" hidden></div>
+    <div class="tllist" id="tlList"></div>
+  </div></div>
+  <div class="foot"><button class="btn primary full" id="btnTlApply" disabled>Ghi điểm tự luận</button></div>
+</div>
+<div id="live" hidden role="dialog" aria-modal="true" aria-label="Quét liên tục bằng camera">
+  <div class="livetop"><b class="num" id="liveCount"></b><button class="btn" id="liveClose">Xong</button></div>
+  <div class="livestage"><video id="liveVideo" playsinline muted autoplay></video><canvas id="liveOv"></canvas><canvas id="liveStill" hidden aria-label="Ảnh phiếu vừa chụp, đã đánh dấu"></canvas><div id="liveFlash"></div><div id="liveBig" hidden></div></div>
+  <div class="livebot">
+    <div id="liveMsg" role="status"></div>
+    <button type="button" class="livecard" id="liveCard" hidden><span class="lcscore num" id="lcScore"></span><span class="lcinfo"><b id="lcName"></b><span id="lcSub"></span></span></button>
+    <div class="livelast" id="liveLast"></div>
+    <div class="liverow"><div id="liveThumbs" aria-label="Các phiếu vừa chụp"></div><button class="btn" id="liveShot">Chụp ngay</button></div>
+  </div>
+</div>
+<div class="panel" id="review" hidden role="dialog" aria-modal="true" aria-labelledby="rvTitle">
+  <div class="head"><h2 id="rvTitle">Kết quả đọc phiếu</h2><button class="btn" id="rvClose">Đóng</button></div>
+  <div class="body"><div class="wrap">
+    <canvas class="namecrop" id="rvName" width="714" height="498" aria-label="Phần họ tên viết tay trên phiếu"></canvas>
+    <div class="field"><label for="rvStu">Học sinh</label><select id="rvStu"></select></div>
+    <p class="note" id="rvPickH" hidden></p>
+    <div class="picks" id="rvPick" hidden></div>
+    <div class="field"><label for="rvCode">Mã đề</label><select id="rvCode"></select></div>
+    <p class="note num" id="rvRead"></p>
+    <p class="note" id="rvWho" hidden></p>
+    <div class="score"><b class="num" id="rvScore">–</b><span class="muted num" id="rvParts"></span></div>
+    <div class="field"><label for="rvTl">Tự luận</label><input id="rvTl" inputmode="decimal" class="num" placeholder="chưa nhập"></div>
+    <div class="flags" id="rvFlags"></div>
+    <canvas class="shot" id="rvShot" aria-label="Ảnh phiếu đã nắn thẳng, bấm để phóng to"></canvas>
+    <p class="note">Vòng xanh liền: tô đúng. Vòng đỏ: tô sai. Vòng xanh đứt nét: đáp án đúng mà học sinh không tô. Ô vuông cam: câu bỏ trống. App không vẽ gì đè vào trong ô, nên ảnh cho thấy rõ ô nào học sinh đã tô lúc chấm. Bấm vào ảnh để phóng to.</p>
+    <details id="rvEdit"><summary>Sửa câu trả lời đọc được</summary><div class="ans" id="rvAns"></div></details>
+  </div></div>
+  <div class="foot">
+    <button class="btn primary full" id="rvSaveNext">Lưu và chụp tiếp</button>
+    <button class="btn" id="rvSave">Lưu</button>
+    <button class="btn danger" id="rvDrop">Bỏ phiếu này</button>
+  </div>
+</div>
+<div class="panel" id="clsPanel" hidden role="dialog" aria-modal="true" aria-labelledby="clsTitle">
+  <div class="head"><h2 id="clsTitle">Chuyển lớp, khối hoặc môn</h2><button class="btn" id="clsClose">Đóng</button></div>
+  <div class="body"><div class="wrap">
+    <p class="note" id="clsNote"></p>
+    <p class="note" id="clsMonH" hidden><b>Môn:</b></p>
+    <div class="chips mons" id="clsMon" role="radiogroup" aria-label="Chọn môn" hidden></div>
+    <div class="lops" id="clsList"></div>
+  </div></div>
+  <div class="foot"><button class="btn full" id="clsHome">Về đầu: đổi khối, môn hoặc đáp án</button></div>
+</div>
+<div class="panel" id="seq" hidden role="dialog" aria-modal="true" aria-labelledby="seqTitle">
+  <div class="head"><h2 id="seqTitle">Ghi điểm vào phiếu</h2><button class="btn" id="seqClose">Đóng</button></div>
+  <div class="body"><div class="wrap seqwrap">
+    <p class="note num" id="seqPos"></p>
+    <p class="seqname" id="seqName"></p>
+    <p class="note num" id="seqInfo"></p>
+    <p class="seqscore num" id="seqScore"></p>
+    <p class="note num" id="seqParts"></p>
+    <label class="check"><input type="checkbox" id="seqRev"> Xem từ bài chấm sau cùng (tờ nằm trên cùng của xấp phiếu đã chấm)</label>
+    <canvas class="seqcv" id="seqCv" width="1000" height="1415" aria-label="Ảnh phiếu đã đánh dấu đúng sai. Bấm để phóng to." hidden></canvas>
+  </div></div>
+  <div class="foot"><button class="btn big" id="seqPrev">‹ Tờ trước</button><button class="btn primary big" id="seqNext">Tờ sau ›</button></div>
+</div>
+<div class="zoom" id="zoom" hidden><canvas id="zoomCv"></canvas><button class="btn" id="zoomClose">Đóng</button></div>
+<div class="dlg" id="dlg" hidden role="alertdialog" aria-modal="true" aria-labelledby="dlgMsg"><div><p id="dlgMsg"></p><div class="two"><button class="btn" id="dlgNo">Thôi</button><button class="btn primary" id="dlgYes">Đồng ý</button></div></div></div>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script src="xlsx.full.min.js?v=40d2b95d"></script>
+<script src="peerjs.min.js?v=40d2b95d"></script>
+<script src="qrcode.js?v=40d2b95d"></script>
+<script src="omr.js?v=40d2b95d"></script>
+<script src="xls.js?v=40d2b95d"></script>
+<script src="app.js?v=40d2b95d"></script>
+</body>
+</html>
